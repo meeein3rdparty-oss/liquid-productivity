@@ -1,0 +1,66 @@
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'project.zip'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Extract Project
+        run: |
+          mkdir app
+          unzip -q project.zip -d app
+
+      - name: Configure Capacitor
+        working-directory: app
+        run: |
+          npm install
+          npm install @capacitor/core@^8 @capacitor/android@^8
+          npm install --save-dev @capacitor/cli@^8
+          npx cap init "Momentum" "com.abdur.momentum" --web-dir=dist
+          npm run build
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Momentum-Android-APK
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
